@@ -1,0 +1,23 @@
+# Dependencies and generated output
+node_modules/
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local configuration and credentials
+.env*
+!.env.example
+.npmrc
+*.pem
+*.key
+
+# Private answer keys and local-only notes
+.private/
+*defect-catalog*
+
+# OS/editor files
+.DS_Store
+Thumbs.db
