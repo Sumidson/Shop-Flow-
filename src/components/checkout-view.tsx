@@ -11,14 +11,14 @@ import { calculateSubtotal, useShop } from "@/components/shop-provider";
 import type { ShopOrder } from "@/types/shop";
 
 export function CheckoutView({ initialCoupon = "" }: { initialCoupon?: string }) {
-  const { profile, cart, saveOrder, clearCart, ready } = useShop();
+  const { profile, cart, saveOrder, clearCart, ready, hasFix } = useShop();
   const [shippingMethod, setShippingMethod] = useState("standard");
   const [payment, setPayment] = useState("card-demo");
   const [discount, setDiscount] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
-  const subtotal = calculateSubtotal(cart);
+  const subtotal = calculateSubtotal(cart, hasFix("SF-001"));
   const shipping = shippingMethod === "express" ? 14.95 : subtotal >= 75 ? 0 : 6.95;
   const total = subtotal + shipping - discount;
   useEffect(() => {
@@ -31,6 +31,7 @@ export function CheckoutView({ initialCoupon = "" }: { initialCoupon?: string })
     event.preventDefault(); setError("");
     const data = new FormData(event.currentTarget);
     const customer = { name: String(data.get("name") || ""), email: String(data.get("email") || ""), address: String(data.get("address") || ""), city: String(data.get("city") || ""), postalCode: String(data.get("postalCode") || "") };
+    if (hasFix("SF-004") && !/^\d{5}(?:-\d{4})?$/.test(customer.postalCode.trim())) { setError("Enter a valid 5-digit postal code."); return; }
     setBusy(true);
     try {
       const response = await fetch("/api/orders", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lines: cart, total, customer, payment }) });

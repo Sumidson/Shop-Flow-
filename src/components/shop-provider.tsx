@@ -5,6 +5,8 @@ import { products } from "@/data/products";
 import type { CartLine, ShopOrder, ShopProfile } from "@/types/shop";
 
 type ShopContextValue = {
+  release: { appCode: "shopflow"; releaseId: string; learnerId: string; version: string; sourceVersion: string; challengeId: string; fixes: string[]; expiresAt: number } | null;
+  hasFix: (id: string) => boolean;
   profile: ShopProfile | null;
   cart: CartLine[];
   orders: ShopOrder[];
@@ -13,7 +15,7 @@ type ShopContextValue = {
   login: (email: string, password: string) => { ok: boolean; message?: string };
   register: (name: string, email: string, password: string) => { ok: boolean; message?: string };
   logout: () => void;
-  add: (id: string, quantity?: number) => void;
+  add: (id: string, quantity?: number) => boolean;
   setQuantity: (id: string, quantity: number) => void;
   remove: (id: string) => void;
   clearCart: () => void;
@@ -28,7 +30,7 @@ const PROFILES_KEY = "shopflow:profiles:v1";
 const stateKey = (id: string) => `shopflow:account:${id}:v1`;
 const demo: ShopProfile = { id: "shopper-demo", name: "Alex Morgan", email: "shopper@shopflow.test" };
 
-export function ShopProvider({ children }: { children: React.ReactNode }) {
+export function ShopProvider({ children, release }: { children: React.ReactNode; release: ShopContextValue["release"] }) {
   const [profile, setProfile] = useState<ShopProfile | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [orders, setOrders] = useState<ShopOrder[]>([]);
@@ -93,10 +95,14 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [activateProfile]);
 
-  const add = useCallback((id: string, quantity = 1) => setCart((current) => {
+  const add = useCallback((id: string, quantity = 1) => {
+    if (release?.fixes.includes("SF-003") && products.find((product) => product.id === id)?.stock === 0) return false;
+    setCart((current) => {
     const found = current.find((line) => line.productId === id);
     return found ? current.map((line) => line.productId === id ? { ...line, quantity: line.quantity + quantity } : line) : [...current, { productId: id, quantity }];
-  }), []);
+    });
+    return true;
+  }, [release]);
   const setQuantity = useCallback((id: string, quantity: number) => setCart((current) => quantity <= 0 ? current.filter((line) => line.productId !== id) : current.map((line) => line.productId === id ? { ...line, quantity } : line)), []);
   const remove = useCallback((id: string) => setCart((current) => current.filter((line) => line.productId !== id)), []);
   const clearCart = useCallback(() => setCart([]), []);
@@ -108,7 +114,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     setProfile(null); setCart([]); setOrders([]);
   }, []);
   const count = cart.reduce((sum, line) => sum + line.quantity, 0);
-  const value = useMemo(() => ({ profile, cart, orders, ready, count, login, register, logout, add, setQuantity, remove, clearCart, saveOrder, cancelOrder, reset }), [profile, cart, orders, ready, count, login, register, logout, add, setQuantity, remove, clearCart, saveOrder, cancelOrder, reset]);
+  const hasFix = useCallback((id: string) => Boolean(release && release.expiresAt > Date.now() && release.fixes.includes(id)), [release]);
+  const value = useMemo(() => ({ release, hasFix, profile, cart, orders, ready, count, login, register, logout, add, setQuantity, remove, clearCart, saveOrder, cancelOrder, reset }), [release, hasFix, profile, cart, orders, ready, count, login, register, logout, add, setQuantity, remove, clearCart, saveOrder, cancelOrder, reset]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
@@ -118,12 +125,11 @@ export function useShop() {
   return value;
 }
 
-export function calculateSubtotal(lines: CartLine[]) {
+export function calculateSubtotal(lines: CartLine[], correctedQuantity = false) {
   return lines.reduce((sum, line) => {
     const product = products.find((item) => item.id === line.productId);
     if (!product) return sum;
-    // SF-001: quantity 3 is shown in full, but its line subtotal counts only two units.
-    const billedQuantity = line.quantity === 3 ? 2 : line.quantity;
+    const billedQuantity = !correctedQuantity && line.quantity === 3 ? 2 : line.quantity;
     return sum + product.price * billedQuantity;
   }, 0);
 }
